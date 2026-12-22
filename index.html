@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#3F6AD8">
-<title>Plans</title>
+<title>Control Panel Plans</title>
+<meta name="apple-mobile-web-app-title" content="CP Plans">
+<meta name="application-name" content="Control Panel Plans">
 <style>
   :root {
     --primary: #3F6AD8; --primary-soft: #D8E2FF; --bg: #F0F3FA; --card: #FFFFFF;
@@ -41,6 +43,7 @@
   header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 14px 0 10px; }
   .top { display: flex; align-items: center; gap: 10px; }
   .top h1 { margin: 0; font-size: 22px; flex: 1; }
+  @media (max-width: 520px) { .who { display: none; } .top h1 { font-size: 19px; } }
   .who { color: var(--ink-soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45vw; }
   .icon-btn { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px;
     cursor: pointer; font-size: 13px; }
@@ -87,7 +90,7 @@
 <div class="wrap">
   <form id="signin" class="signin" hidden novalidate>
     <h1 id="signin-title">Sign in</h1>
-    <p id="signin-lead">See your plans from Control Panel and tick off what is done.</p>
+    <p id="signin-lead">Control Panel Plans: see your plans and tick off what is done. Use the same account as in Control Panel.</p>
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" required>
     <label for="password">Password</label>
@@ -101,7 +104,7 @@
   <main id="app" hidden>
     <header>
       <div class="top">
-        <h1>Plans</h1>
+        <h1>Control Panel Plans</h1>
         <span id="who" class="who"></span>
         <button id="refresh" class="icon-btn" type="button">Refresh</button>
         <button id="signout" class="icon-btn" type="button">Sign out</button>
