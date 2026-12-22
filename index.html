@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#3F6AD8">
+<title>Plans</title>
+<style>
+  :root {
+    --primary: #3F6AD8; --primary-soft: #D8E2FF; --bg: #F0F3FA; --card: #FFFFFF;
+    --ink: #1B1D24; --ink-soft: #5F6572; --line: #DEE1EA; --red: #D63031; --red-soft: #FDF4F4;
+    --green: #2EA05A;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  button { font: inherit; color: inherit; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 0 14px 40px; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  /* Sign in */
+  .signin { max-width: 380px; margin: 12vh auto 0; background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 26px 22px; }
+  .signin h1 { margin: 0 0 4px; font-size: 24px; }
+  .signin p { margin: 0 0 18px; color: var(--ink-soft); }
+  .signin label { display: block; font-size: 13px; color: var(--ink-soft); margin: 12px 0 4px; }
+  .signin input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px;
+    font: inherit; background: #fff; }
+  .signin input:focus { outline: none; border-color: var(--primary); }
+  .btn { display: inline-block; border: 0; border-radius: 999px; padding: 10px 18px; cursor: pointer;
+    background: var(--primary); color: #fff; font-weight: 600; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .signin .btn { width: 100%; margin-top: 18px; }
+  .link { background: none; border: 0; padding: 0; color: var(--primary); cursor: pointer; }
+  .switch { margin-top: 14px; text-align: center; font-size: 14px; color: var(--ink-soft); }
+  .error { color: var(--red); font-size: 14px; margin-top: 12px; }
+  .note { color: var(--ink-soft); font-size: 14px; margin-top: 12px; }
+
+  /* Header */
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 14px 0 10px; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top h1 { margin: 0; font-size: 22px; flex: 1; }
+  .who { color: var(--ink-soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45vw; }
+  .icon-btn { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px;
+    cursor: pointer; font-size: 13px; }
+  .tabs { display: flex; gap: 8px; margin-top: 12px; }
+  .tab { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .tab .n { margin-left: 6px; font-size: 12px; opacity: .8; }
+  .tab.late-has .n { color: var(--red); opacity: 1; font-weight: 700; }
+  .tab[aria-selected="true"].late-has .n { color: #fff; }
+  .day { color: var(--ink-soft); font-size: 13px; margin-top: 8px; }
+
+  /* List */
+  h2 { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin: 18px 4px 6px; }
+  .row { display: flex; gap: 10px; align-items: flex-start; background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .row.late { background: var(--red-soft); border-color: #F3D2D2; }
+  .tick { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ink-soft);
+    background: #fff; cursor: pointer; padding: 0; margin-top: 1px; display: grid; place-items: center; }
+  .row.late .tick { border-color: var(--red); }
+  .tick.on { background: var(--green); border-color: var(--green); }
+  .tick.on::after { content: ""; width: 7px; height: 12px; border: solid #fff; border-width: 0 2.5px 2.5px 0;
+    transform: translateY(-1px) rotate(45deg); }
+  .tick.busy { opacity: .5; }
+  .body { flex: 1; min-width: 0; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+  .title { font-weight: 600; overflow-wrap: anywhere; }
+  .row.done .title { text-decoration: line-through; color: var(--ink-soft); font-weight: 400; }
+  .sub { font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
+  .row.late .when { color: var(--red); font-weight: 600; }
+  .when { color: var(--primary); font-weight: 600; }
+  .more { margin-top: 8px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+  .steps { margin-top: 8px; }
+  .steps .row { border-radius: 10px; margin-bottom: 6px; background: #F7F8FC; }
+  .proj-mark { display: inline-block; font-size: 11px; font-weight: 700; color: var(--primary); background: var(--primary-soft);
+    border-radius: 6px; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
+  .bar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--green); }
+  .empty { text-align: center; color: var(--ink-soft); padding: 40px 10px; }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: #fff;
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 90vw; }
+  details.done-group summary { cursor: pointer; color: var(--ink-soft); font-size: 13px; margin: 10px 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <form id="signin" class="signin" hidden novalidate>
+    <h1 id="signin-title">Sign in</h1>
+    <p id="signin-lead">See your plans from Control Panel and tick off what is done.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button id="signin-btn" class="btn" type="submit">Sign in</button>
+    <div id="signin-error" class="error" role="alert" hidden></div>
+    <div id="signin-note" class="note" hidden></div>
+    <div class="switch"><span id="switch-text">No account yet?</span> <button id="switch-mode" class="link" type="button">Create an account</button></div>
+  </form>
+
+  <main id="app" hidden>
+    <header>
+      <div class="top">
+        <h1>Plans</h1>
+        <span id="who" class="who"></span>
+        <button id="refresh" class="icon-btn" type="button">Refresh</button>
+        <button id="signout" class="icon-btn" type="button">Sign out</button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="today" aria-selected="true">Today<span class="n"></span></button>
+        <button class="tab" role="tab" data-tab="late" aria-selected="false">Late<span class="n"></span></button>
+        <button class="tab" role="tab" data-tab="all" aria-selected="false">All<span class="n"></span></button>
+      </div>
+      <div id="day" class="day"></div>
+    </header>
+    <div id="list" aria-live="polite"></div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+  // The publishable key is meant to be public: each person's rows are locked to them by the database.
+  window.PLANS_CONFIG = window.PLANS_CONFIG || {
+    url: "https://byqduutgikpwzimhsqct.supabase.co",
+    key: "sb_publishable_MDdlkDQckmllROHm_rNqtQ_c9EtOGl_"
+  };
+</script>
+<script src="app.js"></script>
+</body>
+</html>
