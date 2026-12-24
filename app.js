@@ -133,7 +133,7 @@
   function keep(d) {
     if (!d || !d.access_token) return null;
     var s = { access: d.access_token, refresh: d.refresh_token, until: Date.now() + (d.expires_in || 3600) * 1000,
-      email: d.user && d.user.email || "" };
+      email: d.user && d.user.email || "", uid: d.user && d.user.id || "" };
     saveSession(s);
     return s;
   }
@@ -194,8 +194,100 @@
       { done: done, done_at: done ? now : null, done_changed_at: now });
   }
 
+  // ------------------------------------------------------------------ Pictures
+
+  // The app names pictures once (a long code + .png/.jpg/...), so a name is the same picture everywhere
+  var SAFE_PIC = /^[A-Za-z0-9_-]{1,80}\.[A-Za-z0-9]{1,6}$/;
+  var pics = {};          // name -> { url } | { missing: true } | { loading: true }
+
+  /** The signed-in person's id (their picture folder). Sessions kept before pictures came ask once. */
+  function userId() {
+    if (session && session.uid) return Promise.resolve(session.uid);
+    return authed("GET", "/auth/v1/user").then(function (u) {
+      if (!u || !u.id) throw new Error("No user id");
+      if (session) { session.uid = u.id; saveSession(session); }
+      return u.id;
+    });
+  }
+
+  function fetchPicture(name) {
+    return userId().then(function (uid) {
+      var path = "/storage/v1/object/authenticated/plan-images/" + encodeURIComponent(uid) + "/" + encodeURIComponent(name);
+      var get = function (t) { return fetch(CFG.url + path, { method: "GET", headers: { apikey: CFG.key, Authorization: "Bearer " + t } }); };
+      return token().then(get).then(function (r) {
+        if (r.status !== 401) return r;
+        session.until = 0; // Withdrawn early: renew once and ask again
+        return token().then(get);
+      });
+    }).then(function (r) {
+      if (!r.ok) return null; // Not there yet: the computer that has it has not synced it
+      return r.blob();
+    });
+  }
+
+  /** Starts loading the pictures of a plan that was opened; draws again as each one comes. */
+  function loadPictures(names) {
+    names.forEach(function (n) {
+      if (pics[n] && !pics[n].stale) return;
+      if (!SAFE_PIC.test(n)) { pics[n] = { missing: true }; return; }
+      if (pics[n]) pics[n].stale = false; else pics[n] = { loading: true }; // Asked again: keeps "Not synced yet" meanwhile
+      fetchPicture(n).then(function (b) {
+        pics[n] = b ? { url: URL.createObjectURL(b) } : { missing: true };
+        render();
+      }, function (e) {
+        if (pics[n] && pics[n].missing) pics[n].stale = true; else delete pics[n]; // Offline or signed out: tried again next time the plan is drawn open
+        if (e && e.signedOut) showSignIn("You were signed out. Sign in again.");
+      });
+    });
+  }
+
+  /** Pictures that were not there are asked for again: the computer may have sent them since. */
+  function forgetMissing() {
+    Object.keys(pics).forEach(function (n) { if (pics[n].missing && SAFE_PIC.test(n)) pics[n].stale = true; });
+  }
+
+  function forgetPictures() {
+    Object.keys(pics).forEach(function (n) { if (pics[n].url) URL.revokeObjectURL(pics[n].url); });
+    pics = {};
+    closeViewer();
+  }
+
+  function picturesBox(p) {
+    var names = p.pictures || [];
+    var box = el("div", "pics");
+    box.dataset.for = p.id;
+    loadPictures(names);
+    names.forEach(function (n, i) {
+      var s = pics[n] || {};
+      var b = el("button", "pic");
+      b.type = "button";
+      if (s.url) {
+        var img = el("img");
+        img.src = s.url;
+        img.alt = "Picture " + (i + 1) + " of " + (p.title || "plan");
+        b.appendChild(img);
+        b.setAttribute("aria-label", "Show picture " + (i + 1) + " large");
+        b.addEventListener("click", function () { openViewer(s.url, img.alt); });
+      } else {
+        b.disabled = true;
+        b.appendChild(el("span", null, s.missing ? "Not synced yet" : "Loading..."));
+      }
+      box.appendChild(b);
+    });
+    return box;
+  }
+
+  function openViewer(url, alt) {
+    var v = $("viewer"), img = v.querySelector("img");
+    img.src = url; img.alt = alt;
+    v.hidden = false;
+    $("viewer-close").focus();
+  }
+  function closeViewer() { var v = $("viewer"); if (v) v.hidden = true; }
+
   function signOut() {
     var t = session && session.access;
+    forgetPictures();
     saveSession(null);
     // Ends the session on the server too; this device is signed out either way
     if (t) Promise.resolve().then(function () { return call("POST", "/auth/v1/logout", {}, t); }).catch(function () {});
@@ -296,6 +388,7 @@
       state.plans = r[0] || [];
       state.groups = r[1] || [];
       state.loaded = true;
+      forgetMissing();
       render();
     }, function (e) {
       loading = false;
@@ -381,8 +474,8 @@
       var doneN = steps.filter(function (s) { return s.done; }).length;
       bits.push(doneN + " of " + steps.length + " steps done");
     }
-    var pics = (p.pictures || []).length;
-    if (pics) bits.push(pics === 1 ? "1 picture (open in the app)" : pics + " pictures (open in the app)");
+    var picN = (p.pictures || []).length;
+    if (picN && !state.open[p.id]) bits.push(picN === 1 ? "1 picture" : picN + " pictures");
     if (p.details && !state.open[p.id]) bits.push("Details");
     if (bits.length) sub.appendChild(document.createTextNode((w ? " · " : "") + bits.join(" · ")));
     if (sub.childNodes.length) body.appendChild(sub);
@@ -405,6 +498,7 @@
 
     var wrap = document.createDocumentFragment();
     wrap.appendChild(r);
+    if (state.open[p.id] && (p.pictures || []).length) wrap.appendChild(picturesBox(p));
     if (isProject && steps.length && state.open[p.id]) {
       var box = el("div", "steps");
       box.style.marginLeft = "36px";
@@ -465,6 +559,8 @@
     $("switch-mode").addEventListener("click", function () { setMode(!signUpMode); $("email").focus(); });
     $("signout").addEventListener("click", function () { signOut(); state.plans = []; state.groups = []; state.tab = "today"; state.open = {}; showSignIn(); });
     $("refresh").addEventListener("click", function () { reload(); });
+    $("viewer").addEventListener("click", closeViewer);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeViewer(); });
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (t) {
       t.addEventListener("click", function () { state.tab = t.dataset.tab; render(); });
     });
@@ -476,7 +572,7 @@
   }
 
   window.PlansApp = { isLate: isLate, isToday: isToday, views: views, whenText: whenText, dayKey: dayKey,
-    reload: reload, state: state, render: render };
+    reload: reload, state: state, render: render, pictures: function () { return pics; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
