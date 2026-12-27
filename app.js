@@ -45,6 +45,95 @@
     return (a.created || "").localeCompare(b.created || "");
   }
 
+  // ------------------------------------------------------------------ Timeline: added to done
+
+  var DAY_MS = 86400000;
+  function startOf(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function dayDiff(a, b) { return Math.round((startOf(b) - startOf(a)) / DAY_MS); }
+  function short(d) { return d.getDate() + " " + MONTHS[d.getMonth()]; }
+  function plural(n, one) { return n + " " + one + (n === 1 ? "" : "s"); }
+  function addedAt(p) { return p.created ? new Date(p.created) : new Date(); }
+  function doneAt(p) { return p.done ? (p.done_at ? new Date(p.done_at) : addedAt(p)) : null; }
+  function dueDay(p) { return p.day ? when({ day: p.day }) : null; }
+
+  /** Whole days after its day it was done, or is still open (0 = not late). */
+  function daysLate(p, now) {
+    var due = dueDay(p);
+    if (!due) return 0;
+    return Math.max(0, dayDiff(due, doneAt(p) || now));
+  }
+
+  /** "ontime", "late" (done after its day) or "open". */
+  function timelineKind(p, now) {
+    if (!p.done) return "open";
+    return daysLate(p, now) > 0 ? "late" : "ontime";
+  }
+
+  /** A card's line: when it was added, when it was done (or how long it is open), and how late. */
+  function timelineText(p, now) {
+    var a = addedAt(p), d = doneAt(p), late = daysLate(p, now);
+    var s = "Added " + short(a);
+    if (d) {
+      s += ", done " + short(d);
+      if (late > 0) return s + ", " + plural(late, "day") + " late";
+      var n = dayDiff(a, d);
+      return s + (n === 0 ? " (same day)" : " (" + plural(n, "day") + ")");
+    }
+    var open = Math.max(0, dayDiff(a, now));
+    s += open === 0 ? ", open since today" : ", open " + plural(open, "day");
+    return late > 0 ? s + ", " + plural(late, "day") + " late" : s;
+  }
+
+  /** The days shown: spanDays ending today, as "10 to 23 Dec" or "24 Nov to 23 Dec". */
+  function timelineRange(now, spanDays) {
+    var a = new Date(startOf(now).getTime() - (spanDays - 1) * DAY_MS);
+    a = startOf(new Date(a.getTime() + 12 * 3600000));   // Safe across a clock change
+    return (a.getMonth() === now.getMonth() ? a.getDate() : short(a)) + " to " + short(now);
+  }
+
+  /** Group headings, then each plan open in those days (steps under their big plan), with its bar in %. */
+  function timelineRows(plans, groups, now, spanDays) {
+    var live = plans.filter(function (p) { return !p.deleted; });
+    var byId = {};
+    live.forEach(function (p) { byId[p.id] = p; });
+    var end = new Date(startOf(now).getTime() + DAY_MS + 3600000);
+    end = startOf(end);
+    var start = startOf(new Date(startOf(now).getTime() - (spanDays - 1) * DAY_MS + 12 * 3600000));
+    var total = end - start;
+    function inRange(p) {
+      var a = addedAt(p), b = doneAt(p) || now;
+      return a < end && b >= start;
+    }
+    function pct(t) { return Math.max(0, Math.min(100, (t - start) / total * 100)); }
+    function byAdded(a, b) { return (a.created || "").localeCompare(b.created || ""); }
+    var steps = {};
+    live.forEach(function (p) { if (p.parent_id && byId[p.parent_id]) (steps[p.parent_id] = steps[p.parent_id] || []).push(p); });
+    var tops = live.filter(function (p) { return !p.parent_id || !byId[p.parent_id]; }).sort(byAdded);
+    var gs = groups.filter(function (g) { return !g.deleted; }).slice().sort(function (a, b) { return (a.sort - b.sort) || (a.id < b.id ? -1 : 1); });
+    var known = {};
+    gs.forEach(function (g) { known[g.id] = true; });
+    var rows = [];
+    function add(p, indent) {
+      var l = pct(addedAt(p)), r = pct(doneAt(p) || now);
+      rows.push({ plan: p, indent: indent, left: l, width: Math.max(r - l, 0.8) });
+    }
+    gs.map(function (g) { return { id: g.id, name: g.name || "Untitled group" }; })
+      .concat([{ id: "", name: "No group" }]).forEach(function (g) {
+        var mine = tops.filter(function (p) {
+          var mineG = g.id ? p.group_id === g.id : !p.group_id || !known[p.group_id];
+          return mineG && (inRange(p) || (steps[p.id] || []).some(inRange));
+        });
+        if (!mine.length) return;
+        rows.push({ heading: g.name });
+        mine.forEach(function (p) {
+          add(p, 0);
+          (steps[p.id] || []).filter(inRange).sort(byAdded).forEach(function (s) { add(s, 1); });
+        });
+      });
+    rows.forEach(function (r) { if (r.plan && r.left + r.width > 100) r.left = 100 - r.width; });
+    return rows;
+  }
+
   /** Splits the rows into what each tab shows. */
   function views(plans, groups, now) {
     var live = plans.filter(function (p) { return !p.deleted; });
@@ -296,7 +385,7 @@
   // ------------------------------------------------------------------ Screen
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { plans: [], groups: [], tab: "today", open: {}, busy: {}, loaded: false };
+  var state = { plans: [], groups: [], tab: "today", open: {}, busy: {}, loaded: false, span: 14 };
   var signUpMode = false;
 
   function el(tag, cls, text) {
@@ -512,6 +601,49 @@
     items.forEach(function (p) { into.appendChild(row(p, v, now, false)); });
   }
 
+  function renderTimeline(box, now) {
+    var head = el("div", "tl-head");
+    head.appendChild(el("span", "tl-range", timelineRange(now, state.span)));
+    var spans = el("div", "tl-spans");
+    [[7, "1 week"], [14, "2 weeks"], [30, "1 month"]].forEach(function (x) {
+      var b = el("button", "tl-span", x[1]);
+      b.type = "button";
+      b.dataset.span = x[0];
+      b.setAttribute("aria-pressed", state.span === x[0] ? "true" : "false");
+      b.addEventListener("click", function () { state.span = x[0]; render(); });
+      spans.appendChild(b);
+    });
+    head.appendChild(spans);
+    box.appendChild(head);
+    var rows = timelineRows(state.plans, state.groups, now, state.span);
+    if (!rows.length) { box.appendChild(el("div", "empty", "No plans were open in these days.")); return; }
+    rows.forEach(function (r) {
+      if (r.heading) { box.appendChild(el("h2", null, r.heading)); return; }
+      var p = r.plan, kind = timelineKind(p, now);
+      var card = el("div", "tl-card" + (r.indent ? " tl-step" : ""));
+      card.dataset.id = p.id;
+      var title = el("div", "tl-title", p.title || "Untitled");
+      if (p.kind === "project") title.insertBefore(el("span", "proj-mark", "Big plan"), title.firstChild);
+      card.appendChild(title);
+      var track = el("div", "tl-track");
+      var bar = el("i", "tl-" + kind);
+      bar.style.left = r.left.toFixed(2) + "%";
+      bar.style.width = r.width.toFixed(2) + "%";
+      track.appendChild(bar);
+      card.appendChild(track);
+      card.appendChild(el("div", "sub" + (kind === "late" || (kind === "open" && daysLate(p, now) > 0) ? " tl-late" : ""), timelineText(p, now)));
+      box.appendChild(card);
+    });
+    var legend = el("div", "tl-legend");
+    [["ontime", "Done on time"], ["late", "Done after its day"], ["open", "Still open"]].forEach(function (x) {
+      var s = el("span");
+      s.appendChild(el("i", "tl-" + x[0]));
+      s.appendChild(document.createTextNode(x[1]));
+      legend.appendChild(s);
+    });
+    box.appendChild(legend);
+  }
+
   function render() {
     if ($("app").hidden) return;
     var now = new Date();
@@ -535,6 +667,8 @@
     } else if (state.tab === "late") {
       if (!v.late.length) box.appendChild(el("div", "empty", "Nothing is late."));
       list(v.late, v, now, box);
+    } else if (state.tab === "timeline") {
+      renderTimeline(box, now);
     } else {
       if (!v.all.length) box.appendChild(el("div", "empty", "No plans yet. Add plans in Control Panel on your computer, and they show here after it syncs."));
       v.all.forEach(function (s) {
@@ -572,6 +706,7 @@
   }
 
   window.PlansApp = { isLate: isLate, isToday: isToday, views: views, whenText: whenText, dayKey: dayKey,
+    timelineText: timelineText, timelineKind: timelineKind, timelineRows: timelineRows, timelineRange: timelineRange,
     reload: reload, state: state, render: render, pictures: function () { return pics; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();

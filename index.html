@@ -92,6 +92,23 @@
     border-radius: 6px; padding: 0 6px; margin-right: 6px; vertical-align: 1px; }
   .bar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 6px; overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--green); }
+  .tl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 14px 4px 4px; }
+  .tl-range { font-weight: 600; }
+  .tl-spans { display: flex; gap: 6px; }
+  .tl-span { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .tl-span[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary-soft); color: var(--primary); font-weight: 600; }
+  .tl-span:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .tl-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .tl-card.tl-step { margin-left: 18px; background: #F7F8FC; }
+  .tl-title { font-weight: 600; overflow-wrap: anywhere; }
+  .tl-track { position: relative; height: 8px; border-radius: 4px; background: #EEF1F7; margin: 8px 0 4px; }
+  .tl-track i { position: absolute; top: 0; bottom: 0; border-radius: 4px; min-width: 4px; }
+  .tl-ontime { background: #97C459; }
+  .tl-late { background: #EF9F27; }
+  .tl-open { background: #85B7EB; }
+  .sub.tl-late { background: none; color: #854F0B; }
+  .tl-legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--ink-soft); font-size: 12px; margin: 12px 4px 20px; }
+  .tl-legend i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
   .empty { text-align: center; color: var(--ink-soft); padding: 40px 10px; }
   .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: #fff;
     padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 90vw; }
@@ -125,6 +142,7 @@
         <button class="tab" role="tab" data-tab="today" aria-selected="true">Today<span class="n"></span></button>
         <button class="tab" role="tab" data-tab="late" aria-selected="false">Late<span class="n"></span></button>
         <button class="tab" role="tab" data-tab="all" aria-selected="false">All<span class="n"></span></button>
+        <button class="tab" role="tab" data-tab="timeline" aria-selected="false">Timeline<span class="n"></span></button>
       </div>
       <div id="day" class="day"></div>
     </header>
