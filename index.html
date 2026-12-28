@@ -47,7 +47,8 @@
   .who { color: var(--ink-soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45vw; }
   .icon-btn { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 12px;
     cursor: pointer; font-size: 13px; }
-  .tabs { display: flex; gap: 8px; margin-top: 12px; }
+  .tabs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: none; }
   .tab { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
   .tab[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
   .tab .n { margin-left: 6px; font-size: 12px; opacity: .8; }
@@ -109,6 +110,23 @@
   .sub.tl-late { background: none; color: #854F0B; }
   .tl-legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--ink-soft); font-size: 12px; margin: 12px 4px 20px; }
   .tl-legend i { display: inline-block; width: 18px; height: 8px; border-radius: 4px; margin-right: 6px; vertical-align: middle; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .tag { font-size: 12px; color: #3C3489; background: #ECEAFD; border-radius: 999px; padding: 1px 8px; overflow-wrap: anywhere; }
+  .tag-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 14px 2px 10px; }
+  .tag-pick { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; color: #3C3489; }
+  .tag-pick .n { margin-left: 6px; color: var(--ink-soft); font-size: 12px; }
+  .tag-pick[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .tag-pick[aria-pressed="true"] .n { color: #fff; opacity: .85; }
+  .tag-pick:focus-visible, .tag-clear:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .tag-clear { font-size: 13px; margin-left: 4px; }
+  .tag-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
+  .tag-stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+  .tag-stat b { display: block; font-size: 22px; }
+  .tag-stat span { font-size: 12px; color: var(--ink-soft); }
+  .tag-stat.ok b { color: var(--green); } .tag-stat.open b { color: var(--primary); } .tag-stat.late b { color: var(--red); }
+  .tag-story { margin-top: 4px; }
+  .tag-kind { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin-right: 6px; }
+  .tag-kind.ontime { background: #EAF3DE; color: #27500A; } .tag-kind.late { background: #FAEEDA; color: #633806; } .tag-kind.open { background: #E6F1FB; color: #0C447C; }
   .empty { text-align: center; color: var(--ink-soft); padding: 40px 10px; }
   .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: #fff;
     padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 90vw; }
@@ -143,6 +161,7 @@
         <button class="tab" role="tab" data-tab="late" aria-selected="false">Late<span class="n"></span></button>
         <button class="tab" role="tab" data-tab="all" aria-selected="false">All<span class="n"></span></button>
         <button class="tab" role="tab" data-tab="timeline" aria-selected="false">Timeline<span class="n"></span></button>
+        <button class="tab" role="tab" data-tab="tags" aria-selected="false">Tags<span class="n"></span></button>
       </div>
       <div id="day" class="day"></div>
     </header>

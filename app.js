@@ -84,6 +84,37 @@
     return late > 0 ? s + ", " + plural(late, "day") + " late" : s;
   }
 
+  /** Every tag in use, as [name, plans], most used first; "model x" and "Model X" are one tag (first spelling kept). */
+  function tagList(plans) {
+    var by = {}, order = [];
+    plans.forEach(function (p) {
+      if (p.deleted) return;
+      var seen = {};
+      (p.tags || []).forEach(function (t) {
+        var k = String(t).toLowerCase();
+        if (!k || seen[k]) return;
+        seen[k] = true;
+        if (!by[k]) { by[k] = [String(t), 0]; order.push(k); }
+        by[k][1]++;
+      });
+    });
+    return order.map(function (k) { return by[k]; }).sort(function (a, b) {
+      return (b[1] - a[1]) || a[0].toLowerCase().localeCompare(b[0].toLowerCase());
+    });
+  }
+
+  /** Plans that have every picked tag, newest first (by the day done, else the day added). */
+  function tagged(plans, picked) {
+    var want = picked.map(function (t) { return String(t).toLowerCase(); });
+    if (!want.length) return [];
+    var at = function (p) { return (doneAt(p) || addedAt(p)).getTime(); };
+    return plans.filter(function (p) {
+      if (p.deleted) return false;
+      var has = (p.tags || []).map(function (t) { return String(t).toLowerCase(); });
+      return want.every(function (t) { return has.indexOf(t) >= 0; });
+    }).sort(function (a, b) { return at(b) - at(a); });
+  }
+
   /** The days shown: spanDays ending today, as "10 to 23 Dec" or "24 Nov to 23 Dec". */
   function timelineRange(now, spanDays) {
     var a = new Date(startOf(now).getTime() - (spanDays - 1) * DAY_MS);
@@ -385,7 +416,16 @@
   // ------------------------------------------------------------------ Screen
 
   var $ = function (id) { return document.getElementById(id); };
-  var state = { plans: [], groups: [], tab: "today", open: {}, busy: {}, loaded: false, span: 14 };
+  var state = { plans: [], groups: [], tab: "today", open: {}, busy: {}, loaded: false, span: 14, tags: loadTags() };
+
+  /** The tags picked on the Tags tab, kept in this browser. */
+  function loadTags() {
+    try { var t = JSON.parse(localStorage.getItem("plans-web-tags") || "[]"); return Array.isArray(t) ? t.map(String) : []; }
+    catch (e) { return []; }
+  }
+  function saveTags() {
+    try { localStorage.setItem("plans-web-tags", JSON.stringify(state.tags)); } catch (e) { }
+  }
   var signUpMode = false;
 
   function el(tag, cls, text) {
@@ -568,6 +608,11 @@
     if (p.details && !state.open[p.id]) bits.push("Details");
     if (bits.length) sub.appendChild(document.createTextNode((w ? " · " : "") + bits.join(" · ")));
     if (sub.childNodes.length) body.appendChild(sub);
+    if ((p.tags || []).length) {
+      var tg = el("div", "tags");
+      p.tags.forEach(function (t) { tg.appendChild(el("span", "tag", t)); });
+      body.appendChild(tg);
+    }
 
     if (isProject && steps.length) {
       var bar = el("div", "bar"), fill = el("i");
@@ -644,6 +689,70 @@
     box.appendChild(legend);
   }
 
+  function renderTags(box, v, now) {
+    var all = tagList(state.plans);
+    if (!all.length) {
+      box.appendChild(el("div", "empty", "No tags yet. In Control Panel on your computer, open a plan and type a tag under its name, such as a model or a kind of work."));
+      return;
+    }
+    // A picked tag that no plan has any more is dropped
+    var known = {};
+    all.forEach(function (t) { known[t[0].toLowerCase()] = t[0]; });
+    var kept = state.tags.filter(function (t) { return known[t.toLowerCase()]; }).map(function (t) { return known[t.toLowerCase()]; });
+    if (kept.length !== state.tags.length) { state.tags = kept; saveTags(); }
+    var picked = function (name) { return state.tags.some(function (t) { return t.toLowerCase() === name.toLowerCase(); }); };
+
+    var bar = el("div", "tag-bar");
+    all.forEach(function (t) {
+      var b = el("button", "tag-pick");
+      b.type = "button";
+      b.dataset.tag = t[0];
+      b.setAttribute("aria-pressed", picked(t[0]) ? "true" : "false");
+      b.appendChild(el("span", null, t[0]));
+      b.appendChild(el("span", "n", String(t[1])));
+      b.addEventListener("click", function () {
+        if (picked(t[0])) state.tags = state.tags.filter(function (x) { return x.toLowerCase() !== t[0].toLowerCase(); });
+        else state.tags.push(t[0]);
+        saveTags();
+        render();
+      });
+      bar.appendChild(b);
+    });
+    if (state.tags.length) {
+      var c = el("button", "link tag-clear", "Clear");
+      c.type = "button";
+      c.addEventListener("click", function () { state.tags = []; saveTags(); render(); });
+      bar.appendChild(c);
+    }
+    box.appendChild(bar);
+    if (!state.tags.length) { box.appendChild(el("div", "empty", "Pick a tag to see every plan that has it, newest first.")); return; }
+
+    var shown = tagged(state.plans, state.tags);
+    var done = shown.filter(function (p) { return p.done; }).length;
+    var late = shown.filter(function (p) { return timelineKind(p, now) === "late"; }).length;
+    var sum = el("div", "tag-sum");
+    [[done, "Done", "ok"], [shown.length - done, "Still open", "open"], [late, "Done late", "late"]].forEach(function (x) {
+      var s = el("div", "tag-stat " + x[2]);
+      s.appendChild(el("b", null, String(x[0])));
+      s.appendChild(el("span", null, x[1]));
+      sum.appendChild(s);
+    });
+    box.appendChild(sum);
+    if (!shown.length) { box.appendChild(el("div", "empty", "No plan has all of these tags.")); return; }
+    shown.forEach(function (p) {
+      var card = el("div", "tag-card");
+      card.dataset.id = p.id;
+      var frag = row(p, v, now, false);
+      var r = frag.firstChild, kind = timelineKind(p, now);
+      var story = el("div", "sub tag-story");
+      story.appendChild(el("span", "tag-kind " + kind, kind === "late" ? "Done late" : kind === "ontime" ? (p.day ? "Done on time" : "Done") : "Still open"));
+      story.appendChild(document.createTextNode(timelineText(p, now)));
+      r.querySelector(".body").appendChild(story);
+      card.appendChild(frag);
+      box.appendChild(card);
+    });
+  }
+
   function render() {
     if ($("app").hidden) return;
     var now = new Date();
@@ -669,6 +778,8 @@
       list(v.late, v, now, box);
     } else if (state.tab === "timeline") {
       renderTimeline(box, now);
+    } else if (state.tab === "tags") {
+      renderTags(box, v, now);
     } else {
       if (!v.all.length) box.appendChild(el("div", "empty", "No plans yet. Add plans in Control Panel on your computer, and they show here after it syncs."));
       v.all.forEach(function (s) {
@@ -691,7 +802,7 @@
   function start() {
     $("signin").addEventListener("submit", onSubmit);
     $("switch-mode").addEventListener("click", function () { setMode(!signUpMode); $("email").focus(); });
-    $("signout").addEventListener("click", function () { signOut(); state.plans = []; state.groups = []; state.tab = "today"; state.open = {}; showSignIn(); });
+    $("signout").addEventListener("click", function () { signOut(); state.plans = []; state.groups = []; state.tab = "today"; state.open = {}; state.tags = []; localStorage.removeItem("plans-web-tags"); showSignIn(); });
     $("refresh").addEventListener("click", function () { reload(); });
     $("viewer").addEventListener("click", closeViewer);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeViewer(); });
@@ -706,7 +817,7 @@
   }
 
   window.PlansApp = { isLate: isLate, isToday: isToday, views: views, whenText: whenText, dayKey: dayKey,
-    timelineText: timelineText, timelineKind: timelineKind, timelineRows: timelineRows, timelineRange: timelineRange,
+    timelineText: timelineText, timelineKind: timelineKind, timelineRows: timelineRows, timelineRange: timelineRange, tagList: tagList, tagged: tagged,
     reload: reload, state: state, render: render, pictures: function () { return pics; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
